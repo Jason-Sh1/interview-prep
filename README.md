@@ -5,7 +5,7 @@ An AI-personalized platform for software engineering interview prep:
 - **Personalized LeetCode progression (headline feature)**: a pattern-based track that re-plans after every attempt, using mastery gating, spaced repetition (FSRS), interleaving and target-company frequency, fitted to your interview date.
 - **Live voice mock interviews**: talk through your thinking with an AI interviewer that sees your code as you type.
 - **Feedback on code and communication**: a report built from your code-edit timeline and the voice transcript, with focus areas fed back into your roadmap.
-- **Current interview formats**: classic DSA, AI-assisted coding rounds, code comprehension and debugging, and later system design and behavioral, kept current by a weekly research job.
+- **Current interview formats**: classic DSA, AI-assisted coding rounds, code comprehension and debugging, system design, code walkthroughs, and later behavioral, kept current by a weekly research job.
 
 See [docs/SPEC.md](docs/SPEC.md) for the full product spec, research, and tech stack.
 
@@ -15,7 +15,7 @@ Phase 1, the practice core, is built: onboarding, a 99-problem bank over 18 patt
 
 Phase 2, live voice mock interviews, is built: an AI interviewer you talk to while coding in the same editor, which sees your code and test runs, plus a recorded timeline (code edits, snapshots, runs, and both sides of the transcript) with a replay page. Phase 3 has started: after every mock you get a feedback report built from that timeline, and its weaknesses feed back into your plan. AI-assisted coding rounds and code comprehension and debugging rounds are built too, and a weekly research job keeps company interview data current with sourced, reviewed profiles.
 
-Phase 4 is under way: system design rounds on a shared whiteboard are built, on a conversation-round engine that the behavioral and code walkthrough rounds share.
+Phase 4 is under way: system design rounds on a shared whiteboard and code walkthrough rounds (a sample take-home or your own code) are built, on a conversation-round engine that the behavioral round will share.
 
 ## Running it on your computer
 
@@ -46,7 +46,7 @@ The one worth adding first is `ANTHROPIC_API_KEY` (from [console.anthropic.com](
 2. **Diagnostic**: three short problems and a 15-minute mock, so the plan starts at your real level instead of guessing.
 3. **Today** is your daily plan. Work through it top to bottom: new problems, FSRS reviews that are due, drills from past feedback. It re-plans after every attempt, so missing a day is fine.
 4. A few times a week, do a **Mock interview** (use headphones, Chrome or Edge for voice), and read the feedback report afterwards; its weak spots come back in your plan.
-5. As your interview gets closer, open **Rounds** for the other formats (AI-assisted, debugging, system design and more; Today suggests which ones), and check the **Skill map** to see which patterns are weak.
+5. As your interview gets closer, open **Rounds** for the other formats (AI-assisted, debugging, system design, code walkthroughs and more; Today suggests which ones), and check the **Skill map** to see which patterns are weak.
 
 ### Deploying it
 
@@ -85,7 +85,7 @@ npm run typecheck
 | Feedback reports | Analysis and grading in `src/lib/feedback` | Shown on the recap page, `src/app/mock/[id]` |
 | Company research | Research job, versions and review queue in `src/lib/research` | Review page `src/app/research`, cron route `src/app/api/cron/research` |
 | AI-assisted rounds | Tasks, assistant, harness and grading in `src/lib/assisted` | Pages in `src/app/assisted`, API in `src/app/api/assisted` |
-| Conversation rounds | Shared engine (turns, time box, grading, Today suggestions) in `src/lib/rounds`; system design in `src/lib/design` | Hub `src/app/rounds`, pages `src/app/design`, API `src/app/api/rounds` |
+| Conversation rounds | Shared engine (turns, time box, grading, Today suggestions) in `src/lib/rounds`; system design in `src/lib/design`; code walkthrough in `src/lib/walkthrough` | Hub `src/app/rounds`, pages `src/app/design` and `src/app/walkthrough`, API `src/app/api/rounds` |
 | Voice agent | LiveKit Agents worker, its own package | `agent/` |
 
 ### The learning engine (spec 4.2)
@@ -155,6 +155,8 @@ System design, behavioral and code walkthrough rounds are timed conversations wi
 - **Plan**: Today suggests a round when it fits your level, your target companies' loops (from approved research) and the time left, with the last report's top focus area as a drill. Rounds never change your coding pattern ratings.
 
 **System design** (`src/lib/design`): eight prompts (link shortener, news feed, chat, rate limiter, notifications, ride-hailing dispatch, file sync, autocomplete), each with the requirements and scale numbers the interviewer reveals when asked, the components a solid design includes, and three deep dives with what a strong answer covers. You draw on an [Excalidraw](https://excalidraw.com) whiteboard; `design/scene.ts` turns the board into text (labelled boxes and the arrows between them) for the interviewer and the grader. The scripted interviewer moves through requirements, estimates, API and data model, high-level design, deep dives, scale and failure, and a wrap-up, asks about core components it can't find on the board, and keeps to the clock. The report shows your final board, which components were drawn, only mentioned or missing, how much of each deep dive you covered, and a reference outline.
+
+**Code walkthrough** (`src/lib/walkthrough`): defend code while the interviewer probes your decisions. Pick one of three sample take-homes written for this app (a TypeScript job queue with retries, a JavaScript notes REST API, a Python sales-report CLI; 240 to 270 lines each, with deliberate decisions and a few defensible weaknesses), or paste your own: up to 20 files and 200 KB, with a title, what it does, and the take-home brief or project goal. The room shows a file tree and an editor you can annotate (autosaved) next to the conversation. `walkthrough/analysis.ts` scans JS/TS and Python for things worth asking about: hard-coded secrets, SQL built from strings, `eval`, missing input validation, concurrency and shared state, missing error handling, global mutable state, nested loops, long functions, missing tests, TODOs and magic numbers. The scripted interviewer asks for an overview first, then goes through those probes most specific first (each sample also has its own questions about its key decisions), quoting the file and line, then broader ones: why this structure, trade-offs, testing, scale, deploying and monitoring. It follows up once when an answer is very short or gives no reason, and near the end asks what you'd improve and whether you have questions. The report scores overview, decision rationale, technical depth, self-awareness, testing and communication, lists each probe and whether you addressed it, the questions it didn't get to, and for samples the reference notes: decisions worth defending, known weaknesses (marked when you raised them) and what a strong walkthrough mentions.
 
 ### Keeping interview data current (spec 4.6)
 

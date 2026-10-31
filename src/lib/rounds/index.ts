@@ -75,7 +75,7 @@ export async function createRound(userId: string, kind: RoundKind, topicId: stri
     topicId,
     config: config as unknown as Record<string, unknown>,
     interviewer: claudeEnabled() ? "claude" : "scripted",
-    artifact: (artifact ?? def.initialArtifact(topicId)) as Record<string, unknown>,
+    artifact: (artifact === undefined ? def.initialArtifact(topicId) : def.artifactSchema.parse(artifact)) as Record<string, unknown>,
   });
   return id;
 }

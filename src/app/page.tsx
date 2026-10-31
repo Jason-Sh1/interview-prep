@@ -42,6 +42,10 @@ export default async function Home() {
       title: "System design on a whiteboard",
       body: "Design a real system on a shared whiteboard while an interviewer who can see your diagram drives requirements, estimates, deep dives and trade-offs.",
     },
+    {
+      title: "Code walkthroughs",
+      body: "Defend a sample take-home or your own pasted code while an interviewer points at specific lines and asks why you built it that way, then get graded on your reasoning.",
+    },
   ];
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-16">
