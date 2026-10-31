@@ -43,6 +43,10 @@ export default async function Home() {
       body: "Design a real system on a shared whiteboard while an interviewer who can see your diagram drives requirements, estimates, deep dives and trade-offs.",
     },
     {
+      title: "Behavioral rounds and a story bank",
+      body: "Turn your resume into STAR stories, see which company principles they cover, then answer questions from an interviewer who probes for what you did and what came of it.",
+    },
+    {
       title: "Code walkthroughs",
       body: "Defend a sample take-home or your own pasted code while an interviewer points at specific lines and asks why you built it that way, then get graded on your reasoning.",
     },
