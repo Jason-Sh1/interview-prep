@@ -1,16 +1,29 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RETENTION_DAYS, retentionDays, retentionSchedule } from "@/lib/privacy";
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("retention setting", () => {
-  it("defaults to 90 days and accepts 1 to 3650", () => {
-    expect(retentionDays({})).toBe(DEFAULT_RETENTION_DAYS);
+  it("defaults to 90 days where people have accounts, and accepts 1 to 3650", () => {
+    const AUTH_MODE = "accounts";
+    expect(retentionDays({ AUTH_MODE })).toBe(DEFAULT_RETENTION_DAYS);
+    expect(retentionDays({ VERCEL: "1" })).toBe(DEFAULT_RETENTION_DAYS);
+    expect(retentionDays({ AUTH_MODE, RETENTION_DAYS: "30" })).toBe(30);
+    expect(retentionDays({ AUTH_MODE, RETENTION_DAYS: "0" })).toBe(DEFAULT_RETENTION_DAYS);
+    expect(retentionDays({ AUTH_MODE, RETENTION_DAYS: "abc" })).toBe(DEFAULT_RETENTION_DAYS);
+    expect(retentionDays({ AUTH_MODE, RETENTION_DAYS: "99999" })).toBe(3650);
+  });
+
+  it("has no limit on your own machine unless you set one", () => {
+    expect(retentionDays({})).toBeNull();
+    expect(retentionDays({ RETENTION_DAYS: "0" })).toBeNull();
+    expect(retentionDays({ RETENTION_DAYS: "abc" })).toBeNull();
     expect(retentionDays({ RETENTION_DAYS: "30" })).toBe(30);
-    expect(retentionDays({ RETENTION_DAYS: "0" })).toBe(DEFAULT_RETENTION_DAYS);
-    expect(retentionDays({ RETENTION_DAYS: "abc" })).toBe(DEFAULT_RETENTION_DAYS);
-    expect(retentionDays({ RETENTION_DAYS: "99999" })).toBe(3650);
   });
 
   it("describes the schedule that is actually configured", () => {
@@ -58,6 +71,90 @@ describe("privacy against the database", () => {
     return id;
   }
 
+  /** One AI-assisted, one debugging and one system design round with content, started `daysAgo` days ago. */
+  async function recordedRounds(userId: string, daysAgo: number) {
+    const { db, schema } = await import("@/lib/db");
+    const id = `${userId}-${daysAgo}`;
+    const at = new Date(Date.now() - daysAgo * DAY);
+    await db.insert(schema.assistedSessions).values({
+      id: `a-${id}`,
+      userId,
+      taskId: "rate-limit",
+      minutes: 45,
+      assistant: "scripted",
+      startedAt: at,
+      explanation: "I asked it to write the limiter",
+      finalFiles: { "a.js": "x" },
+    });
+    await db.insert(schema.assistedEvents).values({ sessionId: `a-${id}`, t: 1, type: "prompt", payload: { text: "write it" } });
+    await db.insert(schema.debugRounds).values({
+      id: `d-${id}`,
+      userId,
+      taskId: "checkout",
+      minutes: 30,
+      assistant: "none",
+      startedAt: at,
+      chat: [{ role: "user", text: "why", t: 1 }],
+      answers: { q1: "because" },
+    });
+    await db.insert(schema.rounds).values({
+      id: `r-${id}`,
+      userId,
+      kind: "design",
+      topicId: "url-shortener",
+      config: {},
+      interviewer: "scripted",
+      artifact: { board: "boxes" },
+      transcript: [{ speaker: "candidate", text: "my design", t: 1 }],
+      createdAt: at,
+      endedAt: at,
+      report: { quote: "my design" },
+    });
+    return id;
+  }
+
+  /** What is still stored of the content of those three rounds. */
+  async function storedRounds(id: string) {
+    const { db, schema } = await import("@/lib/db");
+    const { eq } = await import("drizzle-orm");
+    const [a] = await db.select().from(schema.assistedSessions).where(eq(schema.assistedSessions.id, `a-${id}`));
+    const events = await db.select().from(schema.assistedEvents).where(eq(schema.assistedEvents.sessionId, `a-${id}`));
+    const [d] = await db.select().from(schema.debugRounds).where(eq(schema.debugRounds.id, `d-${id}`));
+    const [r] = await db.select().from(schema.rounds).where(eq(schema.rounds.id, `r-${id}`));
+    return {
+      assisted: { deleted: !!a.purgedAt, explanation: a.explanation, files: a.finalFiles, events: events.length },
+      debugging: { deleted: !!d.purgedAt, chat: d.chat, answers: d.answers },
+      design: { deleted: !!r.purgedAt, transcript: r.transcript, artifact: r.artifact, report: r.report },
+    };
+  }
+
+  const ALL_KEPT = {
+    assisted: { deleted: false, explanation: "I asked it to write the limiter", files: { "a.js": "x" }, events: 1 },
+    debugging: { deleted: false, chat: [{ role: "user", text: "why", t: 1 }], answers: { q1: "because" } },
+    design: {
+      deleted: false,
+      transcript: [{ speaker: "candidate", text: "my design", t: 1 }],
+      artifact: { board: "boxes" },
+      report: { quote: "my design" },
+    },
+  };
+  const ALL_GONE = {
+    assisted: { deleted: true, explanation: null, files: null, events: 0 },
+    debugging: { deleted: true, chat: [], answers: null },
+    design: { deleted: true, transcript: [], artifact: {}, report: null },
+  };
+
+  /** What a signed-in page load does about retention, as if none had happened today. */
+  async function pageLoad() {
+    const { resetRetentionPurgeClock } = await import("@/lib/privacy");
+    const { scheduleRetentionPurge } = await import("@/lib/retention-schedule");
+    resetRetentionPurgeClock();
+    const tasks: (() => Promise<void>)[] = [];
+    scheduleRetentionPurge((t) => void tasks.push(t));
+    for (const task of tasks) await task();
+    resetRetentionPurgeClock();
+  }
+
   it("needs consent before a mock can record, and can withdraw it", async () => {
     const { getPrivacy, setRecordingConsent } = await import("@/lib/privacy");
     const mock = await import("@/lib/mock");
@@ -91,41 +188,8 @@ describe("privacy against the database", () => {
     await setRecordingConsent(u.id, true);
     const old = await recordedMock(u.id, 120);
     const recent = await recordedMock(u.id, 10);
-    await db.insert(schema.assistedSessions).values({
-      id: `a-${u.id}`,
-      userId: u.id,
-      taskId: "rate-limit",
-      minutes: 45,
-      assistant: "scripted",
-      startedAt: new Date(Date.now() - 200 * DAY),
-      explanation: "I asked it to write the limiter",
-      finalFiles: { "a.js": "x" },
-    });
-    await db.insert(schema.assistedEvents).values({ sessionId: `a-${u.id}`, t: 1, type: "prompt", payload: { text: "write it" } });
-    await db.insert(schema.debugRounds).values({
-      id: `d-${u.id}`,
-      userId: u.id,
-      taskId: "checkout",
-      minutes: 30,
-      assistant: "none",
-      startedAt: new Date(Date.now() - 200 * DAY),
-      chat: [{ role: "user", text: "why", t: 1 }],
-      answers: { q1: "because" },
-    });
-
-    await db.insert(schema.rounds).values({
-      id: `r-${u.id}`,
-      userId: u.id,
-      kind: "design",
-      topicId: "url-shortener",
-      config: {},
-      interviewer: "scripted",
-      artifact: { board: "boxes" },
-      transcript: [{ speaker: "candidate", text: "my design", t: 1 }],
-      createdAt: new Date(Date.now() - 200 * DAY),
-      endedAt: new Date(Date.now() - 200 * DAY),
-      report: { quote: "my design" },
-    });
+    const oldRounds = await recordedRounds(u.id, 120);
+    const recentRounds = await recordedRounds(u.id, 10);
 
     const counts = await purgeExpired(new Date(), 90);
     expect(counts.rounds).toBeGreaterThanOrEqual(1);
@@ -146,14 +210,8 @@ describe("privacy against the database", () => {
     expect(purged.endedAt).toBeInstanceOf(Date); // still counts as a completed session
     await expect(generateReport(purged)).rejects.toThrow(/deleted/);
 
-    const [a] = await db.select().from(schema.assistedSessions).where(eq(schema.assistedSessions.id, `a-${u.id}`));
-    expect(a).toMatchObject({ explanation: null, finalFiles: null });
-    expect(await db.select().from(schema.assistedEvents).where(eq(schema.assistedEvents.sessionId, `a-${u.id}`))).toEqual([]);
-    const [d] = await db.select().from(schema.debugRounds).where(eq(schema.debugRounds.id, `d-${u.id}`));
-    expect(d).toMatchObject({ chat: [], answers: null });
-    const [round] = await db.select().from(schema.rounds).where(eq(schema.rounds.id, `r-${u.id}`));
-    expect(round).toMatchObject({ transcript: [], artifact: {}, report: null });
-    expect(round.purgedAt).toBeInstanceOf(Date);
+    expect(await storedRounds(oldRounds)).toEqual(ALL_GONE);
+    expect(await storedRounds(recentRounds)).toEqual(ALL_KEPT);
 
     // Running it again finds nothing new.
     const again = await purgeExpired(new Date(), 90);
@@ -170,6 +228,8 @@ describe("privacy against the database", () => {
     for (const u of [me, other]) await setRecordingConsent(u.id, true);
     const mine = [await recordedMock(me.id, 1), await recordedMock(me.id, 200)];
     const theirs = await recordedMock(other.id, 1);
+    const myRounds = [await recordedRounds(me.id, 1), await recordedRounds(me.id, 200)];
+    const theirRounds = await recordedRounds(other.id, 200);
     const drill = { area: "testing", title: "You said 'my secret plan' and never tested", drill: "Next time trace my secret plan by hand", problemSlug: "valid-anagram" };
     await db.insert(schema.drills).values([
       { ...drill, userId: me.id, sessionId: mine[0] },
@@ -185,6 +245,8 @@ describe("privacy against the database", () => {
     expect((await mock.getMockSession(theirs))!.purgedAt).toBeNull();
     expect(await mock.getEvents(theirs)).toHaveLength(1);
     expect(await db.select().from(schema.feedbackReports).where(eq(schema.feedbackReports.sessionId, theirs))).toHaveLength(1);
+    for (const id of myRounds) expect(await storedRounds(id)).toEqual(ALL_GONE);
+    expect(await storedRounds(theirRounds)).toEqual(ALL_KEPT);
     // The drill stays in the plan but loses the wording taken from the interview; theirs is untouched.
     const [myDrill] = await db.select().from(schema.drills).where(eq(schema.drills.sessionId, mine[0]));
     expect(myDrill).toMatchObject({ area: "testing", problemSlug: "valid-anagram", title: "Testing and edge cases" });
@@ -276,7 +338,33 @@ describe("privacy against the database", () => {
     expect((await db.select().from(schema.rounds).where(eq(schema.rounds.id, rId)))[0]).toMatchObject({ transcript: [], stage: {} });
   });
 
+  it("never deletes anything by itself on your own machine unless you set a limit", async () => {
+    const { setRecordingConsent, purgeExpired } = await import("@/lib/privacy");
+    const mock = await import("@/lib/mock");
+    const u = await newUser("own-machine");
+    await setRecordingConsent(u.id, true);
+    const old = await recordedMock(u.id, 400);
+    const oldRounds = await recordedRounds(u.id, 400);
+    vi.stubEnv("AUTH_MODE", undefined);
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("RETENTION_DAYS", undefined);
+
+    await pageLoad();
+    expect(await purgeExpired()).toEqual({ mockSessions: 0, assistedSessions: 0, debugRounds: 0, rounds: 0 }); // the scheduled job
+    expect((await mock.getMockSession(old))!.purgedAt).toBeNull();
+    expect(await mock.getEvents(old)).toHaveLength(1);
+    expect(await storedRounds(oldRounds)).toEqual(ALL_KEPT);
+
+    vi.stubEnv("RETENTION_DAYS", "365");
+    await pageLoad();
+    expect((await mock.getMockSession(old))!.purgedAt).toBeInstanceOf(Date);
+    expect(await mock.getEvents(old)).toEqual([]);
+    expect(await storedRounds(oldRounds)).toEqual(ALL_GONE);
+  });
+
   it("runs the retention purge at most once a day from page loads", async () => {
+    vi.stubEnv("AUTH_MODE", "accounts");
+    vi.stubEnv("RETENTION_DAYS", undefined);
     const { purgeExpiredIfDue, resetRetentionPurgeClock, setRecordingConsent } = await import("@/lib/privacy");
     const { scheduleRetentionPurge } = await import("@/lib/retention-schedule");
     const mock = await import("@/lib/mock");
