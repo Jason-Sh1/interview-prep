@@ -38,4 +38,4 @@ What the misses show (from the per-session results):
 
 ## Tests
 
-`npm test` has 23 test files and 369 tests (counted on 2026-11-24); see the PR's CI checks for the latest run, which is the source of truth. On the Windows laptop used for development, one test, "starter code compiles in both languages" in `tests/runner.test.ts` (it starts a Python or Node process for every problem in both languages), took 91 to 108 seconds and so exceeded the 60-second timeout, even when run on its own; the other 368 passed.
+`npm test` has 24 test files and 378 tests (counted on 2026-12-22); see the PR's CI checks for the latest run, which is the source of truth. On the Windows laptop used for development, on 2026-11-24, one test, "starter code compiles in both languages" in `tests/runner.test.ts` (it starts a Python or Node process for every problem in both languages), took 91 to 108 seconds and so exceeded the 60-second timeout, even when run on its own; the other 368 of that day passed.

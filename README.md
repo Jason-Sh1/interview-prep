@@ -52,9 +52,9 @@ The one worth adding first is `ANTHROPIC_API_KEY` (from [console.anthropic.com](
 
 To use it from any device, or to share it with others, deploy to [Vercel](https://vercel.com) with a [Neon](https://neon.tech) database (free tiers work). **[DEPLOY.md](DEPLOY.md) is the step-by-step checklist.** In short:
 
-- `DATABASE_URL` (Neon's pooled connection string), `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` are required; the server won't start on Vercel without them.
+- `DATABASE_URL` (Neon's pooled connection string) and `BETTER_AUTH_SECRET` are required; the server won't start on Vercel without them. Set `BETTER_AUTH_URL` too if the site has its own domain; without it, sign-in uses Vercel's production address.
 - A deployed site turns accounts on (email and password). Set `SIGNUP_INVITE_CODE` so only people you give the code to can sign up and use your API key.
-- `CRON_SECRET` turns on the two scheduled jobs in `vercel.json`: the weekly research run and the daily retention cleanup.
+- `CRON_SECRET` turns on the two scheduled jobs in `vercel.json`: the research run on weekday mornings and the daily retention cleanup.
 - Every setting is listed, with empty values, in [.env.example](.env.example).
 
 Every push to `main` then redeploys. The LiveKit voice agent in `agent/` is a separate long-running process and can't run on Vercel; without it, mocks use browser voice.
@@ -62,7 +62,7 @@ Every push to `main` then redeploys. The LiveKit voice agent in `agent/` is a se
 ### Privacy
 
 - **Consent before recording:** the first mock interview asks for explicit consent to save its transcript, code and test runs. Audio is never stored. The server refuses to start a mock without consent.
-- **Retention:** a daily job deletes recordings (mock transcripts, timelines and reports, and AI-round chats and files) older than `RETENTION_DAYS` (default 90), keeping only a content-free note that the session happened.
+- **Retention:** with accounts, recordings (mock transcripts, timelines and reports, and AI-round chats and files) older than `RETENTION_DAYS` (default 90) are deleted every day, keeping only a note that the session happened. On your own machine nothing is deleted automatically unless you set `RETENTION_DAYS`.
 - **Delete my data:** Settings can delete all recordings now, or the account and every row stored with it.
 - **Analytics:** admins see weekly active users and completed sessions at `/stats`, counted from the app's own tables. There are no tracking scripts or analytics cookies.
 - The public [privacy page](src/app/privacy/page.tsx) (`/privacy`) explains all of this to users; code in `src/lib/privacy.ts`.

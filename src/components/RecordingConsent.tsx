@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { retentionDays, retentionSchedule } from "@/lib/privacy";
+import { retentionNotice } from "@/lib/privacy";
 
 // The consent notice (and checkbox) shown with the forms that start a mock
 // interview, system design or behavioral round, until the user has agreed once.
@@ -41,8 +41,7 @@ export function RecordingConsent({
         </li>
         {claude && <li>The transcript and code are sent to Anthropic&apos;s Claude API to run the interviewer and write your report.</li>}
         <li>
-          Recordings are deleted automatically after {retentionDays()} days. {retentionSchedule()} You can delete them, or everything, any
-          time in{" "}
+          Recordings {retentionNotice()} You can delete them, or everything, any time in{" "}
           <Link href="/settings" className="text-accent hover:underline">Settings</Link>. Details on the{" "}
           <Link href="/privacy" className="text-accent hover:underline">privacy page</Link>.
         </li>

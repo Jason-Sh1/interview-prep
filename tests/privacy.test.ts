@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RETENTION_DAYS, retentionDays, retentionSchedule } from "@/lib/privacy";
+import { DEFAULT_RETENTION_DAYS, retentionDays, retentionNotice } from "@/lib/privacy";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -26,10 +26,12 @@ describe("retention setting", () => {
     expect(retentionDays({ RETENTION_DAYS: "30" })).toBe(30);
   });
 
-  it("describes the schedule that is actually configured", () => {
-    expect(retentionSchedule({ VERCEL: "1", CRON_SECRET: "s" })).toMatch(/scheduled job/);
-    expect(retentionSchedule({ VERCEL: "1" })).toMatch(/when someone uses the site/);
-    expect(retentionSchedule({ CRON_SECRET: "s" })).toMatch(/when someone uses the site/);
+  it("tells people what actually happens to their recordings", () => {
+    expect(retentionNotice({ VERCEL: "1", CRON_SECRET: "s" })).toMatch(/^are deleted automatically 90 days after the session\. .*scheduled job/);
+    expect(retentionNotice({ VERCEL: "1" })).toMatch(/^are deleted automatically 90 days .*when someone uses the site/);
+    expect(retentionNotice({ AUTH_MODE: "accounts", CRON_SECRET: "s" })).toMatch(/when someone uses the site/);
+    expect(retentionNotice({ RETENTION_DAYS: "30" })).toMatch(/^are deleted automatically 30 days/);
+    expect(retentionNotice({})).toMatch(/^are kept until you delete them/);
   });
 });
 

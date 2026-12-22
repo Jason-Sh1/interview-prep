@@ -4,7 +4,7 @@ import { RecordingConsent } from "@/components/RecordingConsent";
 import { requireOnboardedUser } from "@/lib/auth/require-goals";
 import { COMPANIES, COMPANY_BY_ID } from "@/lib/engine/companies";
 import { listMockSessions, mockCapabilities } from "@/lib/mock";
-import { getPrivacy } from "@/lib/privacy";
+import { getPrivacy, retentionDays } from "@/lib/privacy";
 import { PROBLEM_BY_SLUG, problemsForPattern } from "@/lib/problems";
 import { PATTERN_BY_ID, PATTERNS } from "@/lib/problems/patterns";
 import { getTrackState } from "@/lib/track";
@@ -15,6 +15,7 @@ export default async function MockSetupPage({ searchParams }: PageProps<"/mock">
   const { problem: requested, consent } = await searchParams;
   const [{ plan }, sessions, privacy] = await Promise.all([getTrackState(user.id, goals), listMockSessions(user.id), getPrivacy(user.id)]);
   const caps = mockCapabilities();
+  const keptDays = retentionDays();
 
   // Default to the problem the plan would give next, so a mock also moves the track along.
   const suggested =
@@ -107,7 +108,7 @@ export default async function MockSetupPage({ searchParams }: PageProps<"/mock">
         </label>
         {privacy.recordingConsent ? (
           <p className="text-xs text-muted">
-            Recording is on: transcript, code and test runs, kept for the retention period.{" "}
+            Recording is on: transcript, code and test runs, kept {keptDays === null ? "until you delete them" : `for ${keptDays} days`}.{" "}
             <Link href="/settings" className="text-accent hover:underline">Manage in Settings</Link>.
           </p>
         ) : (

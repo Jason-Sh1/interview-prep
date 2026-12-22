@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { retentionDays, retentionSchedule } from "@/lib/privacy";
+import { retentionNotice } from "@/lib/privacy";
+import { judge0Enabled } from "@/lib/runner/judge0";
 
 export const metadata: Metadata = { title: "Privacy · Interview Prep" };
 
 // Public: readable before signing up. Keep this in step with lib/privacy.ts
 // and the consent text in components/RecordingConsent.tsx.
 export default function PrivacyPage() {
-  const days = retentionDays();
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Privacy</h1>
@@ -17,8 +17,8 @@ export default function PrivacyPage() {
       <ul className="mt-2 list-disc space-y-1.5 pl-5">
         <li><strong>Your account</strong>: name, email and a hashed password (or your GitHub identity if you sign in with GitHub).</li>
         <li>
-          <strong>Sign-in sessions</strong>: for each device you&apos;re signed in on, its IP address and browser (user agent), kept with the session
-          until you sign out or it expires.
+          <strong>Sign-in sessions</strong>: for each device you&apos;re signed in on, its IP address and browser (user agent), kept until you sign out or,
+          once the session has expired, until that browser next opens the site.
         </li>
         <li>
           <strong>Abuse limits</strong>: to slow down password guessing, sign-in and sign-up attempts are counted per IP address. The counter holds
@@ -39,7 +39,10 @@ export default function PrivacyPage() {
       <h2 className="mt-8 text-lg font-semibold">What we don&apos;t store</h2>
       <ul className="mt-2 list-disc space-y-1.5 pl-5">
         <li><strong>Audio.</strong> Speech is turned into text as you talk and only the text is kept.</li>
-        <li>No advertising, no third-party analytics or tracking scripts, and no cookies except the one that keeps you signed in.</li>
+        <li>
+          No advertising, no third-party analytics or tracking scripts, and no cookies except the one that keeps you signed in and, while you sign in
+          with GitHub, one that lasts five minutes.
+        </li>
       </ul>
 
       <h2 className="mt-8 text-lg font-semibold">Who else processes it</h2>
@@ -54,15 +57,18 @@ export default function PrivacyPage() {
           Claude to run the interviewer, the assistants and the feedback report, and your resume text is sent when you press &quot;Draft
           stories&quot; in the story bank. Anthropic doesn&apos;t train its models on API data by default.
         </li>
+        {judge0Enabled() && (
+          <li><strong>Judge0</strong>: the code you run is sent to the Judge0 server this site uses to run it against the tests.</li>
+        )}
         <li><strong>Hosting</strong>: the app and its database run on the site operator&apos;s hosting providers (for example Vercel and Neon).</li>
       </ul>
 
       <h2 className="mt-8 text-lg font-semibold">How long we keep it</h2>
       <p className="mt-2">
         Recordings (mock, system design and behavioral transcripts, code timelines, whiteboards and notes, feedback reports and the drill advice
-        written from them, and AI round chats and files) are deleted automatically {days} days after the
-        session. {retentionSchedule()} We keep a content-free note that a session happened (problem, date, length) so your progress and usage counts add up. Your account,
-        goals and practice history stay until you delete them.
+        written from them, and AI round chats and files) {retentionNotice()} After a recording is deleted we keep a note that the session happened
+        (problem, dates, settings and test results), so your progress and usage counts add up. Your account, goals and practice history stay until you
+        delete them.
       </p>
 
       <h2 className="mt-8 text-lg font-semibold">Usage statistics</h2>

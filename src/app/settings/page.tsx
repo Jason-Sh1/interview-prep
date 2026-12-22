@@ -2,14 +2,13 @@ import Link from "next/link";
 import { githubEnabled } from "@/lib/auth/auth";
 import { isSingleUser } from "@/lib/auth/mode";
 import { requireUser } from "@/lib/auth/session";
-import { getPrivacy, retentionDays, retentionSchedule } from "@/lib/privacy";
+import { getPrivacy, retentionNotice } from "@/lib/privacy";
 import { deleteAllDataAction, deleteRecordingsAction, setConsentAction } from "./actions";
 import { LinkGitHub } from "./LinkGitHub";
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const user = await requireUser();
   const [privacy, params] = await Promise.all([getPrivacy(user.id), searchParams]);
-  const days = retentionDays();
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10">
       <h1 className="text-2xl font-semibold">Settings and privacy</h1>
@@ -45,8 +44,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         <h2 className="font-medium">Retention</h2>
         <p className="mt-1 text-sm text-muted">
           Interview recordings (mock, system design and behavioral transcripts, code timelines, whiteboards and reports, and the chats and files from AI-assisted and
-          debugging rounds) are deleted
-          automatically {days} days after the session. {retentionSchedule()} Your plan, ratings and solved problems stay until you delete your account.
+          debugging rounds) {retentionNotice()} Your plan, ratings and solved problems stay until you delete{" "}
+          {isSingleUser() ? "all your data" : "your account"}.
         </p>
         <form action={deleteRecordingsAction} className="mt-4 flex flex-wrap items-center gap-3 text-sm">
           <label className="flex items-center gap-2">

@@ -12,7 +12,7 @@ import "server-only";
 
 import { and, eq, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { isSingleUser, LOCAL_USER } from "./auth/mode";
+import { authMode, isSingleUser, LOCAL_USER } from "./auth/mode";
 import { db, ensureMigrated, schema } from "./db";
 import { RUBRIC, RUBRIC_INFO } from "./feedback/analyze";
 
@@ -21,10 +21,15 @@ export const CONSENT_VERSION = 1;
 
 export const DEFAULT_RETENTION_DAYS = 90;
 
-/** Days recordings are kept, from RETENTION_DAYS (1 to 3650), default 90. */
-export function retentionDays(env: Record<string, string | undefined> = process.env): number {
+/**
+ * Days recordings are kept: RETENTION_DAYS (1 to 3650), or 90 when it isn't set.
+ * On your own machine (single-user mode) there is no default: the recordings are
+ * yours, so null means they stay until you delete them.
+ */
+export function retentionDays(env: Record<string, string | undefined> = process.env): number | null {
   const n = Number.parseInt(env.RETENTION_DAYS ?? "", 10);
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, 3650) : DEFAULT_RETENTION_DAYS;
+  if (Number.isFinite(n) && n >= 1) return Math.min(n, 3650);
+  return authMode(env) === "single" ? null : DEFAULT_RETENTION_DAYS;
 }
 
 export interface PrivacyState {
@@ -190,9 +195,12 @@ export async function scrubPurgedMocks(scope: { userId?: string; sessionId?: str
 
 const GENERIC_DRILL = { title: "Practice", drill: "Work on this problem." };
 
-/** The daily retention job: purges recordings older than the limit. */
+/**
+ * The daily retention job: purges recordings older than the limit. With no limit
+ * nothing is old enough, and the run only clears what an interrupted delete left.
+ */
 export function purgeExpired(now = new Date(), days = retentionDays()): Promise<PurgeCounts> {
-  return purgeRecordings({ before: new Date(now.getTime() - days * 86_400_000) }, now);
+  return purgeRecordings({ before: days === null ? new Date(0) : new Date(now.getTime() - days * 86_400_000) }, now);
 }
 
 const DAY_MS = 86_400_000;
@@ -219,14 +227,18 @@ export async function purgeExpiredIfDue(now = new Date(), days = retentionDays()
 export const resetRetentionPurgeClock = () => void (purgeState.__ipLastRetentionPurge = undefined);
 
 /**
- * When the retention purge actually runs, in words for the privacy page,
- * Settings and the consent notice. A Vercel cron job runs only on Vercel with
- * CRON_SECRET set; otherwise it's the once-a-day check on page loads.
+ * How long recordings are really kept, as the words after "Recordings", for the
+ * privacy page, Settings and the consent notice. A Vercel cron job runs only on
+ * Vercel with CRON_SECRET set; otherwise it's the once-a-day check on page loads.
  */
-export function retentionSchedule(env: Record<string, string | undefined> = process.env): string {
-  return env.VERCEL && env.CRON_SECRET
-    ? "A scheduled job deletes them every day, so a recording can outlive the limit by up to a day."
-    : "The app checks for them at most once a day, when someone uses the site, so a recording can outlive the limit by a day or until the next visit.";
+export function retentionNotice(env: Record<string, string | undefined> = process.env): string {
+  const days = retentionDays(env);
+  if (days === null) return "are kept until you delete them. Nothing is deleted automatically unless RETENTION_DAYS is set.";
+  const schedule =
+    env.VERCEL && env.CRON_SECRET
+      ? "A scheduled job deletes them every day, so a recording can outlive the limit by up to a day."
+      : "The app checks for them at most once a day, when someone uses the site, so a recording can outlive the limit by a day or until the next visit.";
+  return `are deleted automatically ${days} days after the session. ${schedule}`;
 }
 
 /**
