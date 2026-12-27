@@ -7,7 +7,7 @@ import { db, schema } from "../db";
  * linked to an existing email and password account (Settings → Link GitHub),
  * marks that account's email as verified, which admin pages need.
  *
- * Why this is safe: in better-auth 1.7.7, linking only succeeds when GitHub
+ * Why this is safe: in better-auth 1.7.32, linking only succeeds when GitHub
  * reports the same email as the account's and says it's verified (GitHub is
  * not in `trustedProviders` and `allowDifferentEmails` is off; see
  * oauth2/link-account.mjs). Better Auth itself only sets `emailVerified` on a
